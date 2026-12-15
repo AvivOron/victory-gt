@@ -10,15 +10,18 @@ async function getStats() {
   try {
     const branchArg = BRANCH ? [BRANCH] : [];
     const where = BRANCH ? "WHERE branch_id = ?" : "";
-    const [pc, prc] = await Promise.all([
+    const [pc, prc, lu] = await Promise.all([
       db.execute({ sql: `SELECT COUNT(*) as c FROM products ${where}`, args: branchArg }),
       db.execute({ sql: `SELECT COUNT(*) as c FROM promos ${where}`, args: branchArg }),
+      db.execute({ sql: `SELECT MAX(last_updated) as last_updated FROM products ${where}`, args: branchArg }),
     ]);
+    const rawUpdated = lu.rows[0]?.last_updated;
     return {
       productCount: Number(pc.rows[0]?.c ?? 0),
       promoCount: Number(prc.rows[0]?.c ?? 0),
+      lastUpdated: rawUpdated ? String(rawUpdated instanceof Date ? rawUpdated.toISOString() : rawUpdated) : null,
     };
-  } catch { return { productCount: 0, promoCount: 0 }; }
+  } catch { return { productCount: 0, promoCount: 0, lastUpdated: null }; }
 }
 
 async function getBranch(): Promise<Branch | null> {
@@ -60,6 +63,7 @@ export default async function HomePage() {
       <LandingHero
         productCount={stats.productCount}
         promoCount={stats.promoCount}
+        lastUpdated={stats.lastUpdated}
         city={city}
         address={address}
       />
