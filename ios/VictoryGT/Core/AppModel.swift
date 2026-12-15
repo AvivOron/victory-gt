@@ -202,6 +202,19 @@ final class AppModel {
         await loadCart()
     }
 
+    /// Removes the items already checked off (in the basket) from the shared list.
+    func clearChecked() async {
+        let done = cart.filter(\.checked)
+        guard !done.isEmpty else { return }
+        cart.removeAll { $0.checked }
+        await withTaskGroup(of: Void.self) { group in
+            for item in done {
+                group.addTask { try? await APIClient.shared.removeFromCart(item.itemCode, removeAll: true) }
+            }
+        }
+        await loadCart()
+    }
+
     // MARK: - Household
 
     /// Returns an error message to show, or nil on success.

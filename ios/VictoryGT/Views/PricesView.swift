@@ -8,7 +8,6 @@ struct PricesView: View {
     @State private var category: String?
     @State private var sort: ProductSort = .name
     @State private var ascending = true
-    @State private var showScanner = false
     @State private var showRecipe = false
     @State private var showAccount = false
 
@@ -72,20 +71,13 @@ struct PricesView: View {
                         .accessibilityLabel("מתכונים")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { showScanner = true } label: { Image(systemName: "barcode.viewfinder") }
-                        .accessibilityLabel("סריקת ברקוד")
+                    ScanToolbarButton()
                     sortMenu
                 }
             }
             .productDestinations()
         }
-        .sheet(isPresented: $showScanner) {
-            BarcodeScannerSheet { code in
-                showScanner = false
-                path.append(ProductRef(code: code))
-            }
-            .appEnvironment(model)
-        }
+        .scannerHost(path: $path)
         .sheet(isPresented: $showRecipe) { RecipeView().appEnvironment(model) }
         .sheet(isPresented: $showAccount) { AccountView().appEnvironment(model) }
     }
