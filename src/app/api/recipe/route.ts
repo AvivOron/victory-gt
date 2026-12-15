@@ -10,6 +10,7 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 interface GeminiResponse {
+  promptFeedback?: { blockReason?: string };
   candidates?: Array<{
     finishReason?: string;
     content?: {
@@ -57,11 +58,21 @@ async function callGemini(prompt: string): Promise<string> {
     .filter(p => !p.thought && typeof p.text === "string")
     .map(p => p.text)
     .join("");
+  lastGeminiInfo = {
+    model: GEMINI_MODEL,
+    finishReason: candidate?.finishReason ?? data.promptFeedback?.blockReason ?? "none",
+    textLength: text.length,
+    textStart: text.slice(0, 300),
+  };
   if (!text.trim() || candidate?.finishReason !== "STOP") {
-    console.warn(`[recipe] ${GEMINI_MODEL} finishReason=${candidate?.finishReason ?? "none"} textLength=${text.length}`);
+    console.warn(`[recipe] ${JSON.stringify(lastGeminiInfo)}`);
   }
   return text;
 }
+
+/** What the last Gemini call returned, for the "no ingredients" error. Never holds the key. */
+let lastGeminiInfo: { model: string; finishReason: string; textLength: number; textStart: string } | null = null;
+const geminiInfo = () => lastGeminiInfo;
 
 async function fetchUrlText(url: string): Promise<string> {
   const res = await fetch(url, {
@@ -158,6 +169,7 @@ ${recipeContent}`;
   interface IngredientHint { term: string; category: string | null; }
   let ingredientHints: IngredientHint[] = [];
   let generatedRecipe: string | null = null;
+  lastGeminiInfo = null;
   try {
     const raw = await callGemini(extractPrompt);
     // Strip markdown code fences if present
@@ -235,7 +247,18 @@ ${recipeContent}`;
   const ingredients = ingredientHints.map(h => h.term);
 
   if (ingredients.length === 0) {
-    return NextResponse.json({ error: "Could not extract ingredients from recipe" }, { status: 422 });
+    // Read through a function: TypeScript can't see callGemini() setting it.
+    const info = geminiInfo();
+    console.error(`[recipe] no ingredients parsed: ${JSON.stringify(info)}`);
+    return NextResponse.json(
+      {
+        error: info
+          ? `Could not extract ingredients from recipe (Gemini: ${info.finishReason}, ${info.textLength} chars)`
+          : "Could not extract ingredients from recipe",
+        debug: info,
+      },
+      { status: 422 }
+    );
   }
 
   // For each ingredient, find the best matching product from DB.
