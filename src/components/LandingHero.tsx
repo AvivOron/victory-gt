@@ -3,11 +3,22 @@ import Link from "next/link";
 interface Props {
   productCount: number;
   promoCount: number;
+  lastUpdated: string | null;
   city: string;
   address: string;
 }
 
-export default function LandingHero({ productCount, promoCount, city, address }: Props) {
+export default function LandingHero({ productCount, promoCount, lastUpdated, city, address }: Props) {
+  // Same source and time zone as the "עודכן" line in the prices page header.
+  const updated = lastUpdated ? new Date(lastUpdated) : null;
+  const updatedValid = updated && !Number.isNaN(updated.getTime());
+  const updatedTime = updatedValid
+    ? updated.toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" })
+    : null;
+  const updatedDate = updatedValid
+    ? updated.toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", year: "numeric" })
+    : null;
+
   const features = [
     "עדכון אוטומטי כל 3 שעות",
     "חיפוש לפי שם מוצר, יצרן או ברקוד",
@@ -39,6 +50,9 @@ export default function LandingHero({ productCount, promoCount, city, address }:
         <div className="mt-5 flex flex-wrap gap-3">
           <Stat label="מוצרים" value={productCount.toLocaleString("he-IL")} />
           <Stat label="מבצעים פעילים" value={promoCount.toLocaleString("he-IL")} />
+          {updatedTime && updatedDate && (
+            <Stat label={`עדכון אחרון · ${updatedDate}`} value={updatedTime} />
+          )}
         </div>
 
         {/* CTA */}
