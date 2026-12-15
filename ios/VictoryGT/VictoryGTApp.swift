@@ -10,6 +10,7 @@ struct VictoryGTApp: App {
         URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
         // The app is Hebrew-only: lay out UIKit-backed bars right-to-left even on an English iPhone.
         UIView.appearance().semanticContentAttribute = .forceRightToLeft
+        Theme.styleNavigationBars()
         _model = State(initialValue: AppModel(auth: AuthManager()))
     }
 
@@ -31,5 +32,6 @@ extension View {
             .environment(\.layoutDirection, .rightToLeft)
             .environment(\.locale, Locale(identifier: "he_IL"))
             .tint(.brand)
+            .fontDesign(.rounded)
     }
 }

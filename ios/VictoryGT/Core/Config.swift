@@ -12,12 +12,6 @@ enum AppConfig {
     }
 }
 
-extension Color {
-    /// Victory red (#e31837), same as the web app.
-    static let brand = Color(red: 227 / 255, green: 24 / 255, blue: 55 / 255)
-    static let priceGreen = Color(red: 21 / 255, green: 128 / 255, blue: 61 / 255)
-}
-
 extension Double {
     var shekel: String { String(format: "₪%.2f", self) }
 }

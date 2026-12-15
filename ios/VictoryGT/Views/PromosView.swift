@@ -13,28 +13,38 @@ struct PromosView: View {
     var body: some View {
         NavigationStack {
             List {
+                CategoryChips(selection: $category)
+
                 if loader.hasLoaded && loader.items.isEmpty && loader.errorMessage == nil {
-                    ContentUnavailableView("אין מבצעים פעילים", systemImage: "tag")
-                        .listRowSeparator(.hidden)
+                    Group {
+                        if search.isEmpty {
+                            ContentUnavailableView("אין מבצעים פעילים", systemImage: "tag")
+                        } else {
+                            ContentUnavailableView.search(text: search)
+                        }
+                    }
+                    .cardRow()
                 } else if loader.hasLoaded && !loader.items.isEmpty {
-                    Text("\(loader.total.formatted()) מבצעים")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .listRowSeparator(.hidden)
+                    ListCountHeader(text: "\(loader.total.formatted()) מבצעים", systemImage: "tag")
+                }
+
+                if !loader.hasLoaded && loader.isLoading && loader.items.isEmpty {
+                    SkeletonList()
                 }
 
                 ForEach(loader.items) { promo in
-                    NavigationLink(value: promo) {
-                        PromoRow(promo: promo)
-                    }
-                    .task { await loader.loadMoreIfNeeded(current: promo) }
+                    PromoRow(promo: promo)
+                        .navigationRow(promo)
+                        .cardRow()
+                        .task { await loader.loadMoreIfNeeded(current: promo) }
                 }
 
-                LoadMoreFooter(isLoading: loader.isLoading, errorMessage: loader.errorMessage) {
+                LoadMoreFooter(isLoading: loader.isLoading && !loader.items.isEmpty, errorMessage: loader.errorMessage) {
                     Task { await reload() }
                 }
             }
-            .listStyle(.plain)
+            .cardList()
+            .animation(.easeInOut(duration: 0.25), value: loader.items.count)
             .navigationTitle("מבצעים")
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "חיפוש מבצע או מוצר")
             .autocorrectionDisabled()
@@ -46,11 +56,6 @@ struct PromosView: View {
                     guard !Task.isCancelled else { return }
                 }
                 await reload()
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    CategoryMenu(selection: $category)
-                }
             }
             .productDestinations()
         }
@@ -70,37 +75,59 @@ struct PromoRow: View {
     let promo: Promo
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if let first = promo.originalItems.first {
-                ProductImage(itemCode: first.itemCode, size: 52)
-            } else {
-                Image(systemName: "tag.fill")
-                    .font(.title2)
-                    .foregroundStyle(Color.brand)
-                    .frame(width: 52, height: 52)
+        HStack(alignment: .center, spacing: 12) {
+            ZStack(alignment: .bottomTrailing) {
+                if let first = promo.originalItems.first {
+                    ProductImage(itemCode: first.itemCode, size: 78)
+                } else {
+                    Image(systemName: "tag.fill")
+                        .font(.title)
+                        .foregroundStyle(.white)
+                        .frame(width: 78, height: 78)
+                        .background(Theme.brandGradient, in: RoundedRectangle(cornerRadius: Theme.imageRadius, style: .continuous))
+                }
+                if promo.originalItems.count > 1 {
+                    Text("+\(promo.originalItems.count - 1)")
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.black.opacity(0.65), in: Capsule())
+                        .padding(4)
+                }
             }
-            VStack(alignment: .leading, spacing: 4) {
+
+            VStack(alignment: .leading, spacing: 6) {
                 Text(promo.title)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     if let price = promo.discountedPrice.positiveNumber {
-                        Text(price.shekel).font(.subheadline.bold().monospacedDigit()).foregroundStyle(Color.priceGreen)
+                        PriceText(price: price, font: .headline, color: .brand)
                     }
                     if let minQty = promo.minQty.positiveNumber, minQty > 1 {
-                        Text("ב-\(minQty.formatted()) יח׳").font(.caption).foregroundStyle(.secondary)
-                    }
-                    if promo.originalItems.count > 1 {
-                        Text("\(promo.originalItems.count) מוצרים").font(.caption).foregroundStyle(.secondary)
+                        Text("ב-\(minQty.formatted()) יח׳")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color.brand.opacity(0.1), in: Capsule())
+                            .foregroundStyle(Color.brand)
                     }
                 }
                 if !promo.endDay.isEmpty {
-                    Text("עד \(promo.endDay)").font(.caption2).foregroundStyle(.tertiary)
+                    Label("עד \(promo.endDay)", systemImage: "calendar")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
             }
+
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.left")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 4)
+        .card()
     }
 }
 
@@ -109,24 +136,40 @@ struct PromoDetailView: View {
 
     var body: some View {
         List {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "tag.fill")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.brandGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     Text(promo.title).font(.title3.bold())
-                    PromoFacts(promo: promo)
                 }
-                .padding(.vertical, 4)
+                PromoFacts(promo: promo)
             }
-            Section("מוצרים במבצע (\(promo.originalItems.count))") {
+            .card(padding: 16)
+            .cardRow(vertical: 10)
+
+            Section {
                 if promo.originalItems.isEmpty {
-                    Text("לא נמצאו מוצרים מהמבצע בסניף").foregroundStyle(.secondary)
+                    Text("לא נמצאו מוצרים מהמבצע בסניף")
+                        .foregroundStyle(.secondary)
+                        .cardRow()
                 }
                 ForEach(promo.originalItems) { item in
-                    NavigationLink(value: ProductRef(code: item.itemCode)) {
-                        PromoItemRow(item: item)
-                    }
+                    PromoItemRow(item: item)
+                        .card()
+                        .navigationRow(ProductRef(code: item.itemCode))
+                        .cardRow(vertical: 4)
                 }
+            } header: {
+                Text("מוצרים במבצע (\(promo.originalItems.count))")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .textCase(nil)
             }
         }
+        .cardList()
         .navigationTitle("מבצע")
         .navigationBarTitleDisplayMode(.inline)
     }
