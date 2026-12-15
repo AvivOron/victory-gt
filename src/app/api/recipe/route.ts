@@ -31,7 +31,35 @@ function geminiUserMessage(status: number): string {
   return "מחולל המתכונים לא זמין כרגע. נסו שוב מאוחר יותר.";
 }
 
-async function callGemini(prompt: string): Promise<string> {
+const CATEGORY_LIST = [
+  "פירות וירקות", "חלב ביצים ומעדנים", "מזווה ובישול", "בשר עוף ודגים", "מאפייה ולחמים",
+  "קפואים", "משקאות", "חטיפים ומתוקים", "אחר",
+];
+
+// JSON mode alone only guarantees valid JSON, not its shape: gemini-3.5-flash-lite often
+// returns ingredients as plain strings, which the parser then dropped (the 422). A response
+// schema makes Gemini return {term, category} objects, with category limited to our list.
+const INGREDIENT_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    term: { type: "STRING" },
+    category: { type: "STRING", enum: CATEGORY_LIST },
+  },
+  required: ["term", "category"],
+  propertyOrdering: ["term", "category"],
+};
+const INGREDIENTS_SCHEMA = { type: "ARRAY", items: INGREDIENT_SCHEMA };
+const RECIPE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    ingredients: INGREDIENTS_SCHEMA,
+    recipe: { type: "STRING" },
+  },
+  required: ["ingredients", "recipe"],
+  propertyOrdering: ["ingredients", "recipe"],
+};
+
+async function callGemini(prompt: string, responseSchema: object): Promise<string> {
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
     {
@@ -45,6 +73,7 @@ async function callGemini(prompt: string): Promise<string> {
           thinkingConfig: { thinkingLevel: "low" },
           maxOutputTokens: 16384,
           responseMimeType: "application/json",
+          responseSchema,
         },
       }),
     }
@@ -115,7 +144,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const CATEGORIES = "פירות וירקות, חלב ביצים ומעדנים, מזווה ובישול, בשר עוף ודגים, מאפייה ולחמים, קפואים, משקאות, חטיפים ומתוקים, אחר";
+  const CATEGORIES = CATEGORY_LIST.join(", ");
 
   const ingredientInstructions = `Use the most specific Hebrew term that will match a supermarket product name — e.g. "פלפל שחור טחון" not "פלפל", "שמן קנולה" not "שמן", "בצל לבן" not "בצל", "קמח חיטה" not "קמח".
 The term should match how the product is named on a supermarket shelf, so it starts with the main ingredient word.
@@ -159,16 +188,25 @@ ${recipeContent}`;
   let ingredientHints: IngredientHint[] = [];
   let generatedRecipe: string | null = null;
   try {
-    const raw = await callGemini(extractPrompt);
+    const raw = await callGemini(extractPrompt, isFreeText ? RECIPE_SCHEMA : INGREDIENTS_SCHEMA);
     // Strip markdown code fences if present
     const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
 
     const parseHints = (arr: unknown): IngredientHint[] => {
       if (!Array.isArray(arr)) return [];
       return arr
-        .filter((x): x is { term: unknown; category: unknown } => typeof x === "object" && x !== null)
-        .map(x => ({ term: String(x.term ?? ""), category: typeof x.category === "string" ? x.category : null }))
-        .filter(x => x.term.length > 0)
+        .map((x): IngredientHint | null => {
+          // Fallback for a bare string ingredient: keep the term, with no category hint.
+          if (typeof x === "string") return { term: x.trim(), category: null };
+          if (typeof x !== "object" || x === null) return null;
+          const { term, category } = x as { term?: unknown; category?: unknown };
+          return {
+            term: String(term ?? "").trim(),
+            // Ignore made-up categories: they would only make the category-filtered SQL passes miss.
+            category: typeof category === "string" && CATEGORY_LIST.includes(category) ? category : null,
+          };
+        })
+        .filter((x): x is IngredientHint => x !== null && x.term.length > 0)
         .slice(0, 15);
     };
 
