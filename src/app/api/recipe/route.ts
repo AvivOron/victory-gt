@@ -13,6 +13,19 @@ interface GeminiResponse {
   }>;
 }
 
+class GeminiError extends Error {
+  constructor(public status: number) {
+    super(`Gemini error: ${status}`);
+  }
+}
+
+/** Hebrew message for the user when Gemini itself refuses the call. */
+function geminiUserMessage(status: number): string {
+  if (status === 402) return "מחולל המתכונים לא זמין כרגע: נגמרה יתרת החיוב של שירות ה-AI. נסו שוב מאוחר יותר.";
+  if (status === 429) return "מחולל המתכונים עמוס כרגע. נסו שוב בעוד דקה.";
+  return "מחולל המתכונים לא זמין כרגע. נסו שוב מאוחר יותר.";
+}
+
 async function callGemini(prompt: string): Promise<string> {
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
@@ -25,7 +38,7 @@ async function callGemini(prompt: string): Promise<string> {
       }),
     }
   );
-  if (!res.ok) throw new Error(`Gemini error: ${res.status}`);
+  if (!res.ok) throw new GeminiError(res.status);
   const data: GeminiResponse = await res.json();
   return data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
 }
@@ -192,6 +205,10 @@ ${recipeContent}`;
       }
     }
   } catch (e) {
+    if (e instanceof GeminiError) {
+      console.error(`[recipe] Gemini returned ${e.status}`);
+      return NextResponse.json({ error: geminiUserMessage(e.status) }, { status: 503 });
+    }
     return NextResponse.json({ error: `Gemini failed: ${e instanceof Error ? e.message : String(e)}` }, { status: 500 });
   }
 
