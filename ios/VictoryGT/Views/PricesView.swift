@@ -3,6 +3,7 @@ import SwiftUI
 struct PricesView: View {
     @Environment(AppModel.self) private var model
     @State private var loader = PagedLoader<Product>()
+    @State private var lastUpdated: Date?
     @State private var path = NavigationPath()
     @State private var search = ""
     @State private var category: String?
@@ -30,7 +31,7 @@ struct PricesView: View {
                     }
                     .cardRow()
                 } else if loader.hasLoaded && !loader.items.isEmpty {
-                    ListCountHeader(text: "\(loader.total.formatted()) מוצרים", systemImage: "basket")
+                    ListCountHeader(text: countHeaderText, systemImage: "basket")
                 }
 
                 if !loader.hasLoaded && loader.isLoading && loader.items.isEmpty {
@@ -99,10 +100,29 @@ struct PricesView: View {
         .accessibilityLabel("מיון")
     }
 
+    /// "18,533 מוצרים · עודכן היום 13:40"; the time is left out until the API sends it.
+    private var countHeaderText: String {
+        let count = "\(loader.total.formatted()) מוצרים"
+        guard let lastUpdated else { return count }
+        let time = lastUpdated.formatted(date: .omitted, time: .shortened)
+        let day: String
+        if Calendar.current.isDateInToday(lastUpdated) {
+            day = "היום"
+        } else if Calendar.current.isDateInYesterday(lastUpdated) {
+            day = "אתמול"
+        } else {
+            day = lastUpdated.formatted(.dateTime.day().month(.twoDigits))
+        }
+        return "\(count) · עודכן \(day) \(time)"
+    }
+
     private func reload() async {
         let current = self.query
         await loader.reload(key: current) { page in
             let response = try await APIClient.shared.products(current, page: page)
+            if let date = response.lastUpdatedDate {
+                await MainActor.run { lastUpdated = date }
+            }
             return PageResult(items: response.products, page: response.page, pages: response.pages, total: response.total)
         }
     }

@@ -226,6 +226,15 @@ struct ProductsResponse: Decodable {
     let total: Int
     let page: Int
     let pages: Int
+    /// Newest price scan for the branch, ISO 8601. Sent with page 1 only.
+    let lastUpdated: String?
+
+    var lastUpdatedDate: Date? {
+        guard let lastUpdated else { return nil }
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return withFraction.date(from: lastUpdated) ?? ISO8601DateFormatter().date(from: lastUpdated)
+    }
 }
 
 struct PromosResponse: Decodable {

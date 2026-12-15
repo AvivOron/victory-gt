@@ -67,7 +67,16 @@ export async function GET(req: NextRequest) {
     ? `CASE WHEN EXISTS (SELECT 1 FROM promos WHERE promos.branch_id = products.branch_id AND promos.item_codes LIKE '%"' || products.item_code || '"%') THEN 0 ELSE 1 END, `
     : "";
 
-  const [dataResult, countResult] = await Promise.all([
+  // Newest scan time for the whole branch (not the filtered list), for the app's "עודכן" label.
+  // Only on page 1: later pages are infinite-scroll fetches that don't need it.
+  const lastUpdatedQuery = page === 1
+    ? db.execute({
+        sql: `SELECT MAX(last_updated) as last_updated FROM products ${BRANCH ? "WHERE branch_id = ?" : ""}`,
+        args: BRANCH ? [BRANCH] : [],
+      })
+    : null;
+
+  const [dataResult, countResult, lastUpdatedResult] = await Promise.all([
     db.execute({
       sql: `SELECT item_code,item_name,item_price,unit_of_measure,quantity,category,manufacturer_name,branch_id,last_updated,COALESCE(is_available,TRUE) as is_available,price_history
             FROM products ${where} ORDER BY COALESCE(is_available,TRUE) DESC, ${promoFirstExpr}${sortCol} ${dir} LIMIT ${PAGE_SIZE} OFFSET ${offset}`,
@@ -77,7 +86,13 @@ export async function GET(req: NextRequest) {
       sql: `SELECT COUNT(*) as total FROM products ${where}`,
       args,
     }),
+    lastUpdatedQuery,
   ]);
+
+  // Normalized to ISO with milliseconds so any client can parse it (the column holds microseconds).
+  const rawLastUpdated = lastUpdatedResult?.rows[0]?.last_updated;
+  const lastUpdatedDate = rawLastUpdated ? new Date(rawLastUpdated as string) : null;
+  const lastUpdated = lastUpdatedDate && !Number.isNaN(lastUpdatedDate.getTime()) ? lastUpdatedDate.toISOString() : null;
 
   const total = Number(countResult.rows[0]?.total ?? 0);
   const products = dataResult.rows.map(r => ({ ...r })) as unknown as Product[];
@@ -193,6 +208,7 @@ export async function GET(req: NextRequest) {
       promoTotal: filteredPromoTotal,
       page,
       pages: Math.ceil(total / PAGE_SIZE),
+      lastUpdated,
     },
     { headers: { "Cache-Control": "public, s-maxage=10800, stale-while-revalidate=3600" } }
   );
