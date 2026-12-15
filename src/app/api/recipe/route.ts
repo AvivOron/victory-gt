@@ -5,10 +5,15 @@ import type { Product } from "@/lib/db";
 const BRANCH = process.env.GANEI_TIKVA_BRANCH_ID || "";
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 
+// gemini-2.5-flash is retired: since Dec 1, 2026 Google routes it to gemini-3.5-flash-lite,
+// so we name that model directly. Override with GEMINI_MODEL.
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+
 interface GeminiResponse {
   candidates?: Array<{
+    finishReason?: string;
     content?: {
-      parts?: Array<{ text?: string }>;
+      parts?: Array<{ text?: string; thought?: boolean }>;
     };
   }>;
 }
@@ -28,19 +33,34 @@ function geminiUserMessage(status: number): string {
 
 async function callGemini(prompt: string): Promise<string> {
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 8192 },
+        generationConfig: {
+          // Gemini 3 thinks at "high" by default, which can use up the output budget before the
+          // JSON is written. This is a lookup task, so keep thinking low and leave room for a full recipe.
+          thinkingConfig: { thinkingLevel: "low" },
+          maxOutputTokens: 16384,
+          responseMimeType: "application/json",
+        },
       }),
     }
   );
   if (!res.ok) throw new GeminiError(res.status);
   const data: GeminiResponse = await res.json();
-  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  const candidate = data.candidates?.[0];
+  // Join every non-thought text part: the answer is not always in parts[0].
+  const text = (candidate?.content?.parts ?? [])
+    .filter(p => !p.thought && typeof p.text === "string")
+    .map(p => p.text)
+    .join("");
+  if (!text.trim() || candidate?.finishReason !== "STOP") {
+    console.warn(`[recipe] ${GEMINI_MODEL} finishReason=${candidate?.finishReason ?? "none"} textLength=${text.length}`);
+  }
+  return text;
 }
 
 async function fetchUrlText(url: string): Promise<string> {
