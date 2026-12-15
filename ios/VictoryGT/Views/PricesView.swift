@@ -19,28 +19,38 @@ struct PricesView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                CategoryChips(selection: $category)
+
                 if loader.hasLoaded && loader.items.isEmpty && loader.errorMessage == nil {
-                    ContentUnavailableView.search(text: search)
-                        .listRowSeparator(.hidden)
+                    Group {
+                        if search.isEmpty {
+                            ContentUnavailableView("אין מוצרים בקטגוריה", systemImage: "basket")
+                        } else {
+                            ContentUnavailableView.search(text: search)
+                        }
+                    }
+                    .cardRow()
                 } else if loader.hasLoaded && !loader.items.isEmpty {
-                    Text("\(loader.total.formatted()) מוצרים")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .listRowSeparator(.hidden)
+                    ListCountHeader(text: "\(loader.total.formatted()) מוצרים", systemImage: "basket")
+                }
+
+                if !loader.hasLoaded && loader.isLoading && loader.items.isEmpty {
+                    SkeletonList()
                 }
 
                 ForEach(loader.items) { product in
-                    NavigationLink(value: product) {
-                        ProductRow(product: product)
-                    }
-                    .task { await loader.loadMoreIfNeeded(current: product) }
+                    ProductRow(product: product)
+                        .navigationRow(product)
+                        .cardRow()
+                        .task { await loader.loadMoreIfNeeded(current: product) }
                 }
 
-                LoadMoreFooter(isLoading: loader.isLoading, errorMessage: loader.errorMessage) {
+                LoadMoreFooter(isLoading: loader.isLoading && !loader.items.isEmpty, errorMessage: loader.errorMessage) {
                     Task { await reload() }
                 }
             }
-            .listStyle(.plain)
+            .cardList()
+            .animation(.easeInOut(duration: 0.25), value: loader.items.count)
             .navigationTitle("מחירון")
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "שם מוצר, ברקוד או יצרן")
             .autocorrectionDisabled()
@@ -56,7 +66,7 @@ struct PricesView: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
-                    Button { showAccount = true } label: { Image(systemName: "person.crop.circle") }
+                    Button { showAccount = true } label: { Image(systemName: "person.crop.circle.fill").symbolRenderingMode(.hierarchical) }
                         .accessibilityLabel("חשבון")
                     Button { showRecipe = true } label: { Image(systemName: "frying.pan") }
                         .accessibilityLabel("מתכונים")
@@ -65,7 +75,6 @@ struct PricesView: View {
                     Button { showScanner = true } label: { Image(systemName: "barcode.viewfinder") }
                         .accessibilityLabel("סריקת ברקוד")
                     sortMenu
-                    CategoryMenu(selection: $category)
                 }
             }
             .productDestinations()
@@ -93,7 +102,7 @@ struct PricesView: View {
                 Text("יורד").tag(false)
             }
         } label: {
-            Image(systemName: "arrow.up.arrow.down")
+            Image(systemName: "arrow.up.arrow.down.circle")
         }
         .accessibilityLabel("מיון")
     }

@@ -8,6 +8,24 @@ struct AccountView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    HStack(spacing: 14) {
+                        Text(initials)
+                            .font(.title2.bold())
+                            .foregroundStyle(.white)
+                            .frame(width: 58, height: 58)
+                            .background(Theme.brandGradient, in: Circle())
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(auth.user?.name ?? (auth.isSignedIn ? "מחובר" : "אורח"))
+                                .font(.headline)
+                            Text(auth.isSignedIn ? "המועדפים והרשימה מסונכרנים עם האתר" : "התחבר כדי לשמור מועדפים ורשימת קניות")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+
                 Section("חשבון") {
                     if auth.isSignedIn {
                         if let name = auth.user?.name { LabeledContent("שם", value: name) }
@@ -47,6 +65,13 @@ struct AccountView: View {
                 }
             }
         }
+    }
+}
+
+private extension AccountView {
+    var initials: String {
+        guard let name = auth.user?.name, let first = name.split(separator: " ").first?.first else { return "V" }
+        return String(first)
     }
 }
 

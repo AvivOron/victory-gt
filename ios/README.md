@@ -9,7 +9,7 @@ A native SwiftUI app for the Victory Ganei Tikva price list. It talks to the sam
 - **מועדפים (Favourites):** yours and your household's.
 - **רשימת קניות (Shopping list):** the shared household list, grouped by category, with check-off, quantities, notes, total and invite-code sharing.
 - **Barcode scanner** (camera, VisionKit) and **Recipe Finder** (link or free text → matching products).
-- Hebrew, right-to-left throughout. Requires iOS 17.
+- Hebrew, right-to-left throughout, light and dark mode, with haptics and animated cards. Requires iOS 17.
 
 ## Sign-in
 

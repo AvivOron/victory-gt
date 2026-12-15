@@ -41,33 +41,41 @@ struct FavouritesView: View {
 
     private var list: some View {
         List {
-            Picker("הצג", selection: $scope) {
+            Picker("הצג", selection: $scope.animation(Theme.springy)) {
                 ForEach(Scope.allCases) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
-            .listRowSeparator(.hidden)
+            .sensoryFeedback(.selection, trigger: scope)
+            .cardRow(vertical: 8)
 
             if loader.hasLoaded && loader.items.isEmpty && loader.errorMessage == nil {
                 ContentUnavailableView(
                     scope == .mine ? "אין מועדפים עדיין" : "אין מועדפים חדשים מבני הבית",
-                    systemImage: "heart",
+                    systemImage: scope == .mine ? "heart" : "person.2",
                     description: Text(scope == .mine ? "לחץ על הלב ליד מוצר כדי לשמור אותו כאן." : "כאן יופיעו מוצרים שבני הבית שמרו ועדיין אין לך.")
                 )
-                .listRowSeparator(.hidden)
+                .cardRow()
+            } else if loader.hasLoaded && !loader.items.isEmpty {
+                ListCountHeader(text: "\(loader.total.formatted()) מוצרים", systemImage: "heart.fill")
+            }
+
+            if !loader.hasLoaded && loader.isLoading && loader.items.isEmpty {
+                SkeletonList(count: 4)
             }
 
             ForEach(loader.items) { product in
-                NavigationLink(value: product) {
-                    ProductRow(product: product)
-                }
-                .task { await loader.loadMoreIfNeeded(current: product) }
+                ProductRow(product: product)
+                    .navigationRow(product)
+                    .cardRow()
+                    .task { await loader.loadMoreIfNeeded(current: product) }
             }
 
-            LoadMoreFooter(isLoading: loader.isLoading, errorMessage: loader.errorMessage) {
+            LoadMoreFooter(isLoading: loader.isLoading && !loader.items.isEmpty, errorMessage: loader.errorMessage) {
                 Task { await reload() }
             }
         }
-        .listStyle(.plain)
+        .cardList()
+        .animation(.easeInOut(duration: 0.25), value: loader.items.count)
         .searchable(text: $search, prompt: "חיפוש במועדפים")
         .autocorrectionDisabled()
         .refreshable {

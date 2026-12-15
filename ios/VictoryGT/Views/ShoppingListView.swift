@@ -92,32 +92,51 @@ struct ShoppingListView: View {
         } else {
             List {
                 Section {
-                    HStack {
-                        Text("סה״כ משוער").font(.headline)
-                        Spacer()
-                        Text(total.shekel).font(.title3.bold().monospacedDigit()).foregroundStyle(Color.priceGreen)
-                    }
-                    Text("\(model.cartCount) פריטים · \(inBasket.count) מתוך \(model.cart.count) בעגלה")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    CartSummaryCard(total: total, units: model.cartCount, collected: inBasket.count, lines: model.cart.count)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
 
                 ForEach(groups) { group in
-                    Section(group.name) {
+                    Section {
                         ForEach(group.items) { item in row(item) }
+                    } header: {
+                        sectionHeader(group.name, count: group.items.count)
                     }
                 }
 
                 if !inBasket.isEmpty {
-                    Section("כבר בעגלה") {
+                    Section {
                         ForEach(inBasket) { item in row(item) }
+                    } header: {
+                        sectionHeader("כבר בעגלה", count: inBasket.count, systemImage: "checkmark.circle.fill")
                     }
                 }
             }
             .listStyle(.insetGrouped)
+            .listSectionSpacing(.compact)
+            .animation(Theme.springy, value: model.cart)
             .refreshable { await model.loadCart() }
             .task { await model.loadCart() }
         }
+    }
+
+    private func sectionHeader(_ title: String, count: Int, systemImage: String? = nil) -> some View {
+        HStack(spacing: 6) {
+            if let systemImage {
+                Image(systemName: systemImage).foregroundStyle(Color.priceGreen)
+            }
+            Text(title)
+            Spacer()
+            Text("\(count)")
+                .font(.caption.weight(.bold).monospacedDigit())
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Color.primary.opacity(0.08), in: Capsule())
+        }
+        .font(.subheadline.weight(.bold))
+        .foregroundStyle(.primary)
+        .textCase(nil)
     }
 
     private func row(_ item: CartItem) -> some View {
@@ -151,22 +170,29 @@ private struct CartRow: View {
                 Image(systemName: item.checked ? "checkmark.circle.fill" : "circle")
                     .font(.title2)
                     .foregroundStyle(item.checked ? Color.priceGreen : Color.secondary)
+                    .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.borderless)
+            .sensoryFeedback(.success, trigger: item.checked)
             .accessibilityLabel(item.checked ? "סמן כלא נאסף" : "סמן כנאסף")
 
             NavigationLink(value: ProductRef(code: item.itemCode)) {
                 HStack(spacing: 10) {
-                    ProductImage(itemCode: item.itemCode, size: 44)
+                    ProductImage(itemCode: item.itemCode, size: 52)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.itemName)
                             .font(.subheadline.weight(.semibold))
                             .strikethrough(item.checked)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
-                        Text("\(item.itemPrice.shekel) × \(item.quantity) = \(item.lineTotal.shekel)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            PriceText(price: item.lineTotal, font: .subheadline, color: item.checked ? .secondary : .priceGreen)
+                            if item.quantity > 1 {
+                                Text("(\(item.itemPrice.shekel) × \(item.quantity))")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                         if let label = item.promoLabel, !label.isEmpty {
                             Text(label).font(.caption2.bold()).foregroundStyle(Color.brand).lineLimit(2)
                         }
@@ -180,5 +206,48 @@ private struct CartRow: View {
             CartControl(item: CartCandidate(item))
         }
         .opacity(item.checked ? 0.55 : 1)
+    }
+}
+
+/// Brand-colored card at the top of the shopping list: estimated total and how much is in the basket.
+private struct CartSummaryCard: View {
+    let total: Double
+    let units: Int
+    let collected: Int
+    let lines: Int
+
+    private var progress: Double { lines == 0 ? 0 : Double(collected) / Double(lines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("סה״כ משוער")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                    PriceText(price: total, font: .largeTitle, color: .white)
+                }
+                Spacer()
+                Label("\(units) פריטים", systemImage: "cart.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.white.opacity(0.2), in: Capsule())
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                ProgressView(value: progress)
+                    .tint(.white)
+                    .animation(Theme.springy, value: progress)
+                Text(collected == lines && lines > 0 ? "הכל בעגלה" : "\(collected) מתוך \(lines) בעגלה")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.brandGradient, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .shadow(color: Color.brand.opacity(0.3), radius: 12, x: 0, y: 6)
+        .environment(\.colorScheme, .dark)
     }
 }

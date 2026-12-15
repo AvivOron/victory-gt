@@ -30,13 +30,21 @@ struct RecipeView: View {
                     Button {
                         Task { await find() }
                     } label: {
-                        HStack {
+                        HStack(spacing: 8) {
                             Spacer()
-                            if loading { ProgressView() } else { Text("מצא מוצרים").bold() }
+                            if loading {
+                                ProgressView().tint(.white)
+                            } else {
+                                Image(systemName: "sparkles")
+                                Text("מצא מוצרים").bold()
+                            }
                             Spacer()
                         }
+                        .foregroundStyle(.white)
                     }
-                    .disabled(loading || (urlText.trimmingCharacters(in: .whitespaces).isEmpty && dishText.trimmingCharacters(in: .whitespaces).isEmpty))
+                    .disabled(findDisabled)
+                    .listRowBackground(Theme.brandGradient.opacity(findDisabled && !loading ? 0.45 : 1))
+                    .sensoryFeedback(.success, trigger: matches?.count)
                 } footer: {
                     if let error {
                         Text(error).foregroundStyle(Color.brand)
@@ -102,6 +110,10 @@ struct RecipeView: View {
         }
     }
 
+    private var findDisabled: Bool {
+        loading || (urlText.trimmingCharacters(in: .whitespaces).isEmpty && dishText.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
     private func find() async {
         loading = true
         error = nil
@@ -149,13 +161,13 @@ private struct MatchRow: View {
             Text(match.ingredient).font(.caption.bold()).foregroundStyle(.secondary)
             if let product = match.product {
                 NavigationLink(value: product) {
-                    ProductRow(product: product)
+                    ProductRow(product: product, inCard: false)
                 }
                 if !match.alternatives.isEmpty {
                     DisclosureGroup("חלופות (\(match.alternatives.count))", isExpanded: $showAlternatives) {
                         ForEach(match.alternatives) { alternative in
                             NavigationLink(value: alternative) {
-                                ProductRow(product: alternative)
+                                ProductRow(product: alternative, inCard: false)
                             }
                         }
                     }

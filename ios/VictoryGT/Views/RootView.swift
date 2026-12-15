@@ -9,13 +9,13 @@ struct RootView: View {
 
         TabView {
             PricesView()
-                .tabItem { Label("מחירון", systemImage: "list.bullet.rectangle") }
+                .tabItem { Label("מחירון", systemImage: "basket.fill") }
             PromosView()
-                .tabItem { Label("מבצעים", systemImage: "tag") }
+                .tabItem { Label("מבצעים", systemImage: "tag.fill") }
             FavouritesView()
-                .tabItem { Label("מועדפים", systemImage: "heart") }
+                .tabItem { Label("מועדפים", systemImage: "heart.fill") }
             ShoppingListView()
-                .tabItem { Label("רשימת קניות", systemImage: "cart") }
+                .tabItem { Label("רשימת קניות", systemImage: "cart.fill") }
                 .badge(model.cartCount)
         }
         .task {
