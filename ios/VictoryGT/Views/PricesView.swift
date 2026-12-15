@@ -42,12 +42,10 @@ struct PricesView: View {
                     ProductRow(product: product)
                         .navigationRow(product)
                         .cardRow()
-                        .task { await loader.loadMoreIfNeeded(current: product) }
+                        .onAppear { loader.loadMoreIfNeeded(current: product) }
                 }
 
-                LoadMoreFooter(isLoading: loader.isLoading && !loader.items.isEmpty, errorMessage: loader.errorMessage) {
-                    Task { await reload() }
-                }
+                PagingFooter(loader: loader) { await reload() }
             }
             .cardList()
             .animation(.easeInOut(duration: 0.25), value: loader.items.count)

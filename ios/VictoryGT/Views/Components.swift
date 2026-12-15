@@ -270,26 +270,49 @@ struct CategoryChips: View {
     }
 }
 
-struct LoadMoreFooter: View {
-    let isLoading: Bool
-    let errorMessage: String?
-    let retry: () -> Void
+/// Bottom row of a paged list. While it is on screen it asks for the next page, and again each time
+/// a page finishes loading, so paging never depends on one row appearing at the right moment.
+/// Shows how many items are loaded out of the total.
+struct PagingFooter<Item: Identifiable>: View {
+    let loader: PagedLoader<Item>
+    /// Called by "נסה שוב" when the first page failed; later pages retry in place.
+    let reload: () async -> Void
+
+    @State private var isVisible = false
 
     var body: some View {
-        if isLoading {
-            HStack { Spacer(); ProgressView(); Spacer() }
-                .padding(.vertical, 8)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-        } else if let errorMessage {
+        if loader.hasLoaded && !loader.items.isEmpty || loader.errorMessage != nil {
             VStack(spacing: 8) {
-                Text(errorMessage).font(.footnote).foregroundStyle(.secondary)
-                Button("נסה שוב", action: retry)
+                if let errorMessage = loader.errorMessage {
+                    Text(errorMessage).font(.footnote).foregroundStyle(.secondary)
+                    Button("נסה שוב") {
+                        Task {
+                            if loader.items.isEmpty { await reload() } else { await loader.loadMore() }
+                        }
+                    }
+                } else if loader.canLoadMore {
+                    ProgressView()
+                }
+                if !loader.items.isEmpty {
+                    Text("מציג \(loader.items.count.formatted()) מתוך \(loader.total.formatted())")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
+            .onAppear {
+                isVisible = true
+                loader.requestMore()
+            }
+            .onDisappear { isVisible = false }
+            .onChange(of: loader.isLoading) { _, loading in
+                // A page just finished and the footer is still on screen: keep going.
+                if !loading && isVisible { loader.requestMore() }
+            }
         }
     }
 }
