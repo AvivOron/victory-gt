@@ -37,7 +37,7 @@ struct PromosView: View {
                     PromoRow(promo: promo)
                         .navigationRow(promo)
                         .cardRow()
-                        .task { await loader.loadMoreIfNeeded(current: promo) }
+                        .onAppear { loader.loadMoreIfNeeded(current: promo) }
                 }
 
                 PagingFooter(loader: loader) { await reload() }

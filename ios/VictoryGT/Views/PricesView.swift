@@ -42,7 +42,7 @@ struct PricesView: View {
                     ProductRow(product: product)
                         .navigationRow(product)
                         .cardRow()
-                        .task { await loader.loadMoreIfNeeded(current: product) }
+                        .onAppear { loader.loadMoreIfNeeded(current: product) }
                 }
 
                 PagingFooter(loader: loader) { await reload() }

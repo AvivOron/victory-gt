@@ -270,16 +270,15 @@ struct CategoryChips: View {
     }
 }
 
-/// Bottom row of a paged list. While it is on screen it loads the next page, and loads again after
-/// each page while it stays visible, so paging never depends on one row's `.task` firing at the right
-/// moment. Shows how many items are loaded out of the total.
+/// Bottom row of a paged list. While it is on screen it asks for the next page, and again each time
+/// a page finishes loading, so paging never depends on one row appearing at the right moment.
+/// Shows how many items are loaded out of the total.
 struct PagingFooter<Item: Identifiable>: View {
     let loader: PagedLoader<Item>
     /// Called by "נסה שוב" when the first page failed; later pages retry in place.
     let reload: () async -> Void
 
-    /// Changes after every load, so the trigger below runs again while the footer stays visible.
-    private var triggerKey: String { "\(loader.items.count)-\(loader.isLoading)-\(loader.errorMessage ?? "")" }
+    @State private var isVisible = false
 
     var body: some View {
         if loader.hasLoaded && !loader.items.isEmpty || loader.errorMessage != nil {
@@ -305,9 +304,14 @@ struct PagingFooter<Item: Identifiable>: View {
             .padding(.vertical, 8)
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
-            .task(id: triggerKey) {
-                guard loader.canLoadMore, !loader.isLoading, loader.errorMessage == nil else { return }
-                await loader.loadMore()
+            .onAppear {
+                isVisible = true
+                loader.requestMore()
+            }
+            .onDisappear { isVisible = false }
+            .onChange(of: loader.isLoading) { _, loading in
+                // A page just finished and the footer is still on screen: keep going.
+                if !loading && isVisible { loader.requestMore() }
             }
         }
     }

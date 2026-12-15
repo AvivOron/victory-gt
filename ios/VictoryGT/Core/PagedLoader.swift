@@ -57,9 +57,18 @@ final class PagedLoader<Item: Identifiable> {
         errorMessage = nil
     }
 
-    func loadMoreIfNeeded(current item: Item) async {
+    /// Called when a row appears: asks for the next page once the last row is on screen.
+    func loadMoreIfNeeded(current item: Item) {
         guard item.id == items.last?.id else { return }
-        await loadMore(replacing: false)
+        requestMore()
+    }
+
+    /// Starts loading the next page if there is one and nothing is loading.
+    /// The request runs in its own task, not in the view's `.task`, so a view
+    /// redrawing, scrolling away or changing its task id can't cancel it midway.
+    func requestMore() {
+        guard fetch != nil, !isLoading, page < pages, errorMessage == nil else { return }
+        Task { await self.loadMore() }
     }
 
     func loadMore(replacing: Bool = false) async {
