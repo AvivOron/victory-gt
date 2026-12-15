@@ -5,11 +5,13 @@ import UIKit
 enum AuthError: LocalizedError {
     case couldNotStart
     case badCallback
+    case notAvailable
 
     var errorDescription: String? {
         switch self {
         case .couldNotStart: return "לא הצלחנו לפתוח את חלון ההתחברות"
         case .badCallback: return "ההתחברות לא הושלמה"
+        case .notAvailable: return "ההתחברות דרך האפליקציה עוד לא פעילה באתר. אפשר להמשיך לגלוש במחירים ובמבצעים בלי להתחבר."
         }
     }
 }
@@ -40,6 +42,8 @@ final class AuthManager {
         defer { isSigningIn = false }
 
         let start = AppConfig.baseURL.appending(path: "api/mobile/session")
+        guard await bridgeIsAvailable(start) else { throw AuthError.notAvailable }
+
         let callback: URL = try await withCheckedThrowingContinuation { continuation in
             let completion: ASWebAuthenticationSession.CompletionHandler = { url, error in
                 if let url {
@@ -75,6 +79,21 @@ final class AuthManager {
         APIClient.shared.sessionCookie = SessionCookie(name: name, value: token)
         isSignedIn = true
         await refresh()
+    }
+
+    /// Checks that the website already has the sign-in route, so the button shows a clear
+    /// message instead of opening a "page not found" sheet.
+    private func bridgeIsAvailable(_ url: URL) async -> Bool {
+        let probe = URLSession(configuration: .ephemeral)
+        defer { probe.finishTasksAndInvalidate() }
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        do {
+            let (_, response) = try await probe.data(for: request)
+            return (response as? HTTPURLResponse)?.statusCode != 404
+        } catch {
+            // Offline or a redirect we can't follow: let the sign-in sheet handle it.
+            return true
+        }
     }
 
     /// Loads the signed-in user and lets NextAuth extend the session token.
