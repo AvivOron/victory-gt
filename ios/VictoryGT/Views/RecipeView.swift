@@ -14,11 +14,12 @@ struct RecipeView: View {
     @State private var matches: [RecipeMatch]?
     @State private var recipe: String?
     @State private var emailState: EmailState = .idle
+    @State private var path = NavigationPath()
 
     enum EmailState { case idle, sending, sent, failed }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 Section {
                     TextField("קישור למתכון", text: $urlText)
@@ -105,9 +106,13 @@ struct RecipeView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("סגירה") { dismiss() }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    ScanToolbarButton()
+                }
             }
             .productDestinations()
         }
+        .scannerHost(path: $path)
     }
 
     private var findDisabled: Bool {

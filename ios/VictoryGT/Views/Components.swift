@@ -297,8 +297,8 @@ struct LoadMoreFooter: View {
 extension View {
     /// Navigation targets shared by every tab's NavigationStack.
     func productDestinations() -> some View {
-        navigationDestination(for: Product.self) { ProductDetailView(product: $0) }
-            .navigationDestination(for: ProductRef.self) { ProductByCodeView(code: $0.code) }
-            .navigationDestination(for: Promo.self) { PromoDetailView(promo: $0) }
+        navigationDestination(for: Product.self) { ProductDetailView(product: $0).scanButton() }
+            .navigationDestination(for: ProductRef.self) { ProductByCodeView(code: $0.code).scanButton() }
+            .navigationDestination(for: Promo.self) { PromoDetailView(promo: $0).scanButton() }
     }
 }

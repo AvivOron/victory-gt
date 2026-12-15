@@ -12,6 +12,7 @@ struct FavouritesView: View {
     @State private var loader = PagedLoader<Product>()
     @State private var scope: Scope = .mine
     @State private var search = ""
+    @State private var path = NavigationPath()
 
     private struct QueryKey: Hashable {
         let scope: Scope
@@ -26,7 +27,7 @@ struct FavouritesView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if auth.isSignedIn {
                     list
@@ -35,8 +36,10 @@ struct FavouritesView: View {
                 }
             }
             .navigationTitle("מועדפים")
+            .scanButton()
             .productDestinations()
         }
+        .scannerHost(path: $path)
     }
 
     private var list: some View {

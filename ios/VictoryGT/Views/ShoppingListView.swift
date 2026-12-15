@@ -6,11 +6,14 @@ struct ShoppingListView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showHousehold = false
     @State private var confirmClear = false
+    @State private var confirmClearChecked = false
+    @State private var clearedChecked = 0
+    @State private var path = NavigationPath()
     @State private var noteItem: CartItem?
     @State private var noteText = ""
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if auth.isSignedIn {
                     content
@@ -26,13 +29,37 @@ struct ShoppingListView: View {
                             .accessibilityLabel("שיתוף עם בני הבית")
                     }
                     ToolbarItem(placement: .topBarLeading) {
-                        Button(role: .destructive) { confirmClear = true } label: { Image(systemName: "trash") }
-                            .disabled(model.cart.isEmpty)
-                            .accessibilityLabel("ניקוי הרשימה")
+                        Menu {
+                            Button(role: .destructive) { confirmClearChecked = true } label: {
+                                Label("ניקוי מה שסומן (\(inBasket.count))", systemImage: "checkmark.circle")
+                            }
+                            .disabled(inBasket.isEmpty)
+                            Button(role: .destructive) { confirmClear = true } label: {
+                                Label("ניקוי כל הרשימה", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .disabled(model.cart.isEmpty)
+                        .accessibilityLabel("ניקוי")
                     }
                 }
             }
+            .scanButton()
             .productDestinations()
+        }
+        .scannerHost(path: $path)
+        .sensoryFeedback(.success, trigger: clearedChecked)
+        .confirmationDialog("להסיר את \(inBasket.count) המוצרים שסומנו?", isPresented: $confirmClearChecked, titleVisibility: .visible) {
+            Button("ניקוי מה שסומן", role: .destructive) {
+                Task {
+                    await model.clearChecked()
+                    clearedChecked += 1
+                }
+            }
+            Button("ביטול", role: .cancel) {}
+        } message: {
+            Text("המוצרים שכבר בעגלה יוסרו מהרשימה, גם אצל בני הבית.")
         }
         .sheet(isPresented: $showHousehold) { HouseholdView().appEnvironment(model) }
         .confirmationDialog("לנקות את כל רשימת הקניות?", isPresented: $confirmClear, titleVisibility: .visible) {
@@ -109,7 +136,22 @@ struct ShoppingListView: View {
                     Section {
                         ForEach(inBasket) { item in row(item) }
                     } header: {
-                        sectionHeader("כבר בעגלה", count: inBasket.count, systemImage: "checkmark.circle.fill")
+                        HStack(spacing: 10) {
+                            sectionHeader("כבר בעגלה", count: inBasket.count, systemImage: "checkmark.circle.fill")
+                            Button(role: .destructive) {
+                                confirmClearChecked = true
+                            } label: {
+                                Label("ניקוי", systemImage: "xmark.circle.fill")
+                                    .font(.caption.weight(.bold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Color.brand.opacity(0.12), in: Capsule())
+                                    .foregroundStyle(Color.brand)
+                            }
+                            .buttonStyle(.borderless)
+                            .textCase(nil)
+                            .accessibilityLabel("ניקוי המוצרים שסומנו")
+                        }
                     }
                 }
             }

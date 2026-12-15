@@ -4,6 +4,7 @@ struct PromosView: View {
     @State private var loader = PagedLoader<Promo>()
     @State private var search = ""
     @State private var category: String?
+    @State private var path = NavigationPath()
 
     private struct QueryKey: Hashable {
         let search: String
@@ -11,7 +12,7 @@ struct PromosView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 CategoryChips(selection: $category)
 
@@ -57,8 +58,10 @@ struct PromosView: View {
                 }
                 await reload()
             }
+            .scanButton()
             .productDestinations()
         }
+        .scannerHost(path: $path)
     }
 
     private func reload() async {

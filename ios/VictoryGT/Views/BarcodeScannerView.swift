@@ -128,3 +128,68 @@ private struct BarcodeScanner: UIViewControllerRepresentable {
         }
     }
 }
+
+// MARK: - Scan button on every screen
+
+private struct OpenScannerKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// Opens the barcode scanner of the surrounding tab. Nil where no scanner host is set up.
+    var openScanner: (() -> Void)? {
+        get { self[OpenScannerKey.self] }
+        set { self[OpenScannerKey.self] = newValue }
+    }
+}
+
+/// Owns the scanner sheet for one NavigationStack and pushes the scanned product onto its path.
+private struct ScannerHost: ViewModifier {
+    @Binding var path: NavigationPath
+    @Environment(AppModel.self) private var model
+    @State private var isPresented = false
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.openScanner, { isPresented = true })
+            .sheet(isPresented: $isPresented) {
+                BarcodeScannerSheet { code in
+                    isPresented = false
+                    path.append(ProductRef(code: code))
+                }
+                .appEnvironment(model)
+            }
+    }
+}
+
+/// Barcode button for a toolbar; shows nothing outside a scanner host.
+struct ScanToolbarButton: View {
+    @Environment(\.openScanner) private var openScanner
+
+    var body: some View {
+        if let openScanner {
+            Button {
+                openScanner()
+            } label: {
+                Image(systemName: "barcode.viewfinder")
+            }
+            .accessibilityLabel("סריקת ברקוד")
+        }
+    }
+}
+
+extension View {
+    /// Put on a NavigationStack: lets every screen in it open the scanner.
+    func scannerHost(path: Binding<NavigationPath>) -> some View {
+        modifier(ScannerHost(path: path))
+    }
+
+    /// Adds the barcode button to this screen's navigation bar.
+    func scanButton() -> some View {
+        toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ScanToolbarButton()
+            }
+        }
+    }
+}
